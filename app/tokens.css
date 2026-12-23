@@ -1,0 +1,121 @@
+/* quijada dev · Semantic Design Tokens v1.0.0
+   Source of truth: quijada-dev-brand-core/tokens/
+   Never recreate the wordmark with Satoshi; keep official logo PNGs intact. */
+
+:root,
+[data-qd-theme="dark"] {
+  color-scheme: dark;
+
+  /* Primitivos canónicos */
+  --qd-night: #08051B;
+  --qd-violet: #8C3EFD;
+  --qd-magenta: #E556C1;
+  --qd-coral: #F96675;
+  --qd-amber: #FDAE38;
+  --qd-white: #FFFFFF;
+
+  /* Roles semánticos de superficie y texto */
+  --qd-bg-canvas: #08051B;
+  --qd-bg-subtle: #110C24;
+  --qd-bg-surface: #17112B;
+  --qd-bg-surface-elevated: #241C3D;
+
+  --qd-text-primary: #FFFFFF;
+  --qd-text-secondary: #D8D2E8;
+  --qd-text-muted: #A79EC2;
+  --qd-text-accent: #B784FF;
+  --qd-text-on-accent: #FFFFFF;
+
+  --qd-border-subtle: #241C3D;
+  --qd-border-strong: #382E5C;
+
+  /* Marca e interacción */
+  --qd-accent-primary: #8C3EFD;
+  --qd-accent-hover: #792CEE;
+  --qd-accent-soft: rgba(140, 62, 253, 0.16);
+  --qd-focus-ring: #B784FF;
+  --qd-gradient-brand: linear-gradient(90deg, #8C3EFD 0%, #E556C1 33%, #F96675 66%, #FDAE38 100%);
+
+  /* Estados UI (WCAG AA sobre --qd-bg-surface) */
+  --qd-state-success: #34D399;
+  --qd-state-warning: #FDAE38;
+  --qd-state-danger: #FF7B89;
+  --qd-state-info: #B784FF;
+
+  /* Tipografía Base v1.0 */
+  --qd-font-sans: "Satoshi", "Inter", system-ui, sans-serif;
+  --qd-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --qd-measure: 68ch;
+
+  /* Escala de espaciado */
+  --qd-space-1: 4px;
+  --qd-space-2: 8px;
+  --qd-space-3: 12px;
+  --qd-space-4: 16px;
+  --qd-space-6: 24px;
+  --qd-space-8: 32px;
+  --qd-space-12: 48px;
+  --qd-space-16: 64px;
+
+  /* Radios */
+  --qd-radius-sm: 8px;
+  --qd-radius-md: 14px;
+  --qd-radius-lg: 20px;
+  --qd-radius-pill: 9999px;
+
+  /* Motion */
+  --qd-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --qd-ease-loop: cubic-bezier(0.65, 0, 0.35, 1);
+  --qd-motion-micro: 200ms;
+  --qd-motion-editorial: 450ms;
+}
+
+[data-qd-theme="light"] {
+  color-scheme: light;
+
+  --qd-bg-canvas: #F6F4FA;
+  --qd-bg-subtle: #EAE6F4;
+  --qd-bg-surface: #FFFFFF;
+  --qd-bg-surface-elevated: #EAE6F4;
+
+  --qd-text-primary: #08051B;
+  --qd-text-secondary: #2B2442;
+  --qd-text-muted: #544C6E;
+  --qd-text-accent: #621FD0;
+  --qd-text-on-accent: #FFFFFF;
+
+  --qd-border-subtle: #D8D2E8;
+  --qd-border-strong: #C0B8D8;
+
+  --qd-accent-primary: #621FD0;
+  --qd-accent-hover: #792CEE;
+  --qd-accent-soft: rgba(98, 31, 208, 0.10);
+  --qd-focus-ring: #621FD0;
+
+  --qd-state-success: #047857;
+  --qd-state-warning: #8A4B00;
+  --qd-state-danger: #C01F37;
+  --qd-state-info: #621FD0;
+}
+
+[data-qd-surface="experience"] {
+  --qd-measure: 72ch;
+}
+
+[data-qd-surface="operate"],
+[data-qd-surface="read"] {
+  --qd-measure: 68ch;
+}
+
+[data-qd-surface="social"] {
+  --qd-safe-margin: 72px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

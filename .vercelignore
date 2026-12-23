@@ -1,0 +1,7 @@
+.env*
+.models
+.next
+node_modules
+tests
+supabase
+AGENTS.md
