@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Mail, LogIn, ArrowRight, Eye, EyeOff, MailCheck } from "lucide-react";
 import Folder from "./Folder";
 import { Preferences } from "./Header";
-import { login, setOwnerPassword, requestReset } from "./actions";
+import { login, setAccountPassword, requestReset } from "./actions";
 
 function Password({ repeat = false, signup = false }) {
   const { t } = useLanguage();
@@ -88,7 +88,7 @@ export default function Access({ signup = false, recovery = false }) {
         return;
       }
       if (signingIn) {
-        if (await login(data)) location.replace("/");
+        if (await login(data)) location.replace("/library");
         else
           warn(
             "No se pudo iniciar sesión. Revisa tus datos o inténtalo más tarde.",
@@ -102,7 +102,7 @@ export default function Access({ signup = false, recovery = false }) {
         return warn(
           "La contraseña supera el límite de 72 bytes. Usa menos caracteres.",
         );
-      if (!(await setOwnerPassword(token.current, password)))
+      if (!(await setAccountPassword(token.current, password)))
         return warn(
           "No se pudo guardar la contraseña. Comprueba que el enlace siga vigente.",
         );
@@ -121,7 +121,7 @@ export default function Access({ signup = false, recovery = false }) {
     title = "Completa tu registro";
     description = ready
       ? "Crea una contraseña para tu cuenta."
-      : "El registro está reservado a la persona que administra la colección.";
+      : "Necesitas una invitación para crear tu biblioteca.";
   }
   if (recovery) {
     title = ready ? "Nueva contraseña" : "Restablecer contraseña";

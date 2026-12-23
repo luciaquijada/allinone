@@ -13,6 +13,17 @@ I built allinone to keep track of the resources I discover while building softwa
 - Read descriptions in English or Spanish and choose a light or dark theme.
 - Save favorites in your browser. They stay on that device and browser profile.
 
+## Private library and Chrome extension
+
+Signed-in members can organize private links in collections, search notes and tags, and sync favorites across devices. The home page stays public. Only the editorial owner can copy a reviewed card to it. Notes, tags and collection names stay in the library. Editing or deleting a private copy leaves the public copy unchanged.
+
+1. [Sign in to allinone](https://allinone-quijadadev.vercel.app/login) in Chrome.
+2. [Download the extension](https://allinone-quijadadev.vercel.app/allinone-chrome.zip) and unzip it, or use the [extension directory](extension).
+3. Open `chrome://extensions`, enable Developer mode, click **Load unpacked**, and choose the directory containing `manifest.json`.
+4. Pin the extension. Click it on a page to save privately, or use **Alt + Shift + S** (**Control + Shift + S** on Mac). Undo is available briefly for new saves.
+
+The unpacked extension uses the existing web session. Sign in again when it expires. It sends the active page URL and title to the production allinone site only on request. The server may fetch public page metadata and translate the description. Avoid saving confidential URLs. The manifest key is public and keeps the unpacked extension ID stable. For self-hosting, change the origin in the manifest, worker and popup together.
+
 ## From URL to published card
 
 When the owner pastes a URL, allinone looks up the GitHub repository or reads the page metadata. It builds a cover, suggests a category, and prepares descriptions in both languages. The owner can review and edit the text and category before publishing.
@@ -53,7 +64,7 @@ insert into public.allinone_owner (user_id)
 values ('<owner-uuid>');
 ```
 
-The database allows public reads and restricts inserts, updates, and deletes to the owner. The `/signup` page completes an invitation. For the preconfigured owner, go directly to `/login`.
+The public links table allows public reads and restricts writes to the owner. Row Level Security isolates personal saves by account. Confirming an invitation does not grant editorial rights. The `/signup` page completes an invitation. For the preconfigured owner, go directly to `/login`.
 
 ### 2. Configure the app
 
@@ -79,13 +90,14 @@ The first translation downloads model files from Hugging Face and can take longe
 
 Deploy the project as a Next.js app. Set the three variables above in Vercel, using your public HTTPS origin for `SITE_URL`. Update the Supabase Site URL and allow `https://your-domain.example/reset-password` with your actual domain.
 
-Production deployments include [Vercel Web Analytics and Speed Insights](app/Metrics.jsx). Both integrations strip query strings and URL fragments before sending page URLs.
+Production deployments include [Vercel Web Analytics and Speed Insights](app/Metrics.jsx). Both integrations report only the home page and strip query strings and URL fragments.
 
 ## Verification
 
 | Command | Purpose |
 | --- | --- |
 | `npm test` | Check database access policies, GitHub parsing, metadata extraction, and category rules |
+| `node tests/chrome.cjs` | After building, test the popup and library using local mock accounts and a simulated tab in Playwright Chromium |
 | `npm run build` | Create a production build |
 | `npm start` | Serve the production build with Supabase configured |
 

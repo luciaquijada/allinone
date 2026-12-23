@@ -1,4 +1,4 @@
-import { ownerClient } from "../../database";
+import { accountClient } from "../../database";
 import { bilingual } from "../../translation.mjs";
 
 export const runtime = "nodejs";
@@ -6,7 +6,7 @@ export const maxDuration = 90;
 export async function POST(request) {
   if (!request.headers.get("content-type")?.startsWith("application/json"))
     return new Response(null, { status: 415 });
-  if (!(await ownerClient())) return new Response(null, { status: 403 });
+  if (!(await accountClient())) return new Response(null, { status: 403 });
   try {
     const { text, source } = await request.json();
     if (

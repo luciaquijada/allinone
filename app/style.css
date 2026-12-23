@@ -1341,3 +1341,89 @@ dialog form > :not(.translation-field) {
     height: 14px;
   }
 }
+
+.library-nav,
+.library-tools,
+.library-tools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.library-nav {
+  white-space: nowrap;
+}
+.library-tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  gap: 16px;
+}
+.library-tools label {
+  min-width: 0;
+  max-width: 100%;
+}
+.library-tools select {
+  background: var(--surface);
+  border: var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  max-width: 55vw;
+}
+.library-tools a,
+.library-label,
+.audience,
+.library-notice,
+.publish-review {
+  color: var(--accent);
+}
+.library-tools a:hover,
+.publish-review:hover {
+  text-decoration: underline;
+}
+.library-label,
+.library-notice {
+  display: block;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.meta .to-library {
+  margin-left: auto;
+}
+.audience {
+  font-size: 13px;
+  line-height: 1.5;
+}
+@media (max-width: 900px) {
+  .library-nav span {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  nav:has(.library-nav) .primary {
+    font-size: 0;
+    gap: 0;
+    width: 36px;
+  }
+  nav:has(.library-nav) .primary svg {
+    display: block;
+  }
+  nav:has(.library-nav) {
+    gap: 7px;
+  }
+  .library-tools label {
+    font-size: 13px;
+  }
+}
+
+.library-label {
+  align-self: flex-start;
+  border-radius: 6px;
+  max-width: 100%;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  .private-intro h1 {
+    font-size: clamp(35px, 11.8vw, 64px);
+  }
+}

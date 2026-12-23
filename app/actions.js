@@ -1,7 +1,8 @@
 "use server";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { client, ownerClient, sessionName } from "./database";
+import { privateUrl } from "../extension/links.mjs";
+import { accountClient, client, ownerClient, sessionName } from "./database";
 import { categories } from "./resources";
 
 export async function login(form) {
@@ -22,7 +23,7 @@ export async function login(form) {
     password,
   });
   if (error || !data.session) return false;
-  if (!(await ownerClient(data.session.access_token))) {
+  if (!(await accountClient(data.session.access_token))) {
     await db.auth.signOut({ scope: "local" });
     return false;
   }
@@ -42,8 +43,8 @@ export async function logout() {
   jar.delete(sessionName);
   if (token) await client()?.auth.admin.signOut(token, "local");
 }
-export async function mutate(mode, id, fields) {
-  const db = await ownerClient();
+export async function mutate(mode, id, fields, library = false) {
+  const db = library ? await accountClient() : await ownerClient();
   if (!db) return "Acceso denegado. Vuelve a iniciar sesión.";
   if (
     !["insert", "update", "delete"].includes(mode) ||
@@ -51,9 +52,16 @@ export async function mutate(mode, id, fields) {
       (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)))
   )
     return "Operación no válida.";
-  const table = db.from("allinone_links");
+  const table = db.from(library ? "allinone_saves" : "allinone_links");
   let request;
-  if (mode === "delete") request = table.delete().eq("id", id);
+  if (
+    library &&
+    mode === "update" &&
+    typeof fields?.favorite === "boolean" &&
+    Object.keys(fields).length === 1
+  ) {
+    request = table.update({ favorite: fields.favorite }).eq("id", id);
+  } else if (mode === "delete") request = table.delete().eq("id", id);
   else {
     const {
       title,
@@ -90,6 +98,21 @@ export async function mutate(mode, id, fields) {
       category,
       url: link.href,
     };
+    if (library) {
+      row.url = privateUrl(row.url);
+      if (!row.url) return "Enlace privado o no compatible.";
+      for (const [key, limit] of [
+        ["folder", 60],
+        ["tags", 180],
+        ["note", 2000],
+      ]) {
+        const value = fields[key] ?? "";
+        if (typeof value !== "string" || value.length > limit)
+          return "Revisa los datos del enlace.";
+        row[key] = value.trim();
+      }
+      row.pending = false;
+    }
     request =
       mode === "insert" ? table.insert(row) : table.update(row).eq("id", id);
   }
@@ -98,13 +121,13 @@ export async function mutate(mode, id, fields) {
     return error.code === "23505"
       ? "Este enlace ya está en la colección."
       : "No se pudo guardar el cambio. Recarga e inténtalo de nuevo.";
-  revalidatePath("/");
+  revalidatePath(library ? "/library" : "/");
   return null;
 }
 
 // Supabase returns a short-lived access token after email verification.
-// Authorize the confirmed owner before accepting any password change.
-export async function setOwnerPassword(token, password) {
+// Authorize the confirmed account before accepting any password change.
+export async function setAccountPassword(token, password) {
   if (
     typeof token !== "string" ||
     !token ||
@@ -114,7 +137,7 @@ export async function setOwnerPassword(token, password) {
     Buffer.byteLength(password, "utf8") > 72
   )
     return false;
-  if (!(await ownerClient(token))) return false;
+  if (!(await accountClient(token))) return false;
   const response = await fetch(process.env.SUPABASE_URL + "/auth/v1/user", {
     method: "PUT",
     cache: "no-store",

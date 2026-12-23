@@ -1,7 +1,11 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useLanguage } from "./Language";
 import { useEffect, useRef, useState } from "react";
 import {
+  Library,
+  Home,
+  BookmarkPlus,
   PanelsTopLeft,
   Compass,
   Orbit,
@@ -93,21 +97,58 @@ function LinkCover({ url, category }) {
   );
 }
 
-export default function Collection({ links, admin }) {
+export default function Collection({
+  links,
+  admin,
+  library = false,
+  signedIn = false,
+}) {
   const { t, lang } = useLanguage();
+  const router = useRouter();
+  useEffect(() => {
+    if (!library) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible" && !dialog.current?.open)
+        router.refresh();
+    };
+    window.addEventListener("focus", refresh);
+    const interval = links?.some((i) => i.pending)
+      ? setInterval(() => {
+          if (
+            links.some(
+              (i) =>
+                i.pending && Date.now() - Date.parse(i.created_at) < 100000,
+            )
+          )
+            refresh();
+        }, 5000)
+      : null;
+    return () => {
+      window.removeEventListener("focus", refresh);
+      clearInterval(interval);
+    };
+  }, [library, links, router]);
+  const editable = library || admin;
+  const [notice, notify] = useState("");
+  const [folder, choose] = useState("");
+  const [publishing, publish] = useState(false);
+  const folders = [
+    ...new Set((links || []).map((i) => i.folder).filter(Boolean)),
+  ].sort();
   const [marks, setMarks] = useState([]);
   const [busy, setBusy] = useState(false);
 
   const items = (links ?? []).map((item) => ({
     ...item,
-    favorite: marks.includes(item.id),
+    favorite: library ? item.favorite : marks.includes(item.id),
   }));
   const [query, search] = useState("");
   const [category, filter] = useState("");
   const [favorites, toggle] = useState(false);
   const [list, view] = useState(false);
   const [order, sort] = useState("Más recientes");
-  const { draft, start, change, loading, status, preview } = useLinkForm();
+  const { draft, start, change, loading, status, preview, dirty } =
+    useLinkForm(library);
   const [error, warn] = useState("");
   const [removing, confirmRemove] = useState(false);
   const [copied, copy] = useState(false);
@@ -133,14 +174,32 @@ export default function Collection({ links, admin }) {
         input.current.focus();
       }
     }
-    read();
+    if (!library) read();
     window.addEventListener("keydown", shortcut);
-    window.addEventListener("storage", read);
+    if (!library) window.addEventListener("storage", read);
     return () => {
       window.removeEventListener("keydown", shortcut);
       window.removeEventListener("storage", read);
     };
   }, []);
+  async function quick(mode, item) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const favorite = mode === "update";
+      const message = await mutate(
+        mode,
+        favorite ? item.id : null,
+        favorite ? { favorite: !item.favorite } : item,
+        true,
+      );
+      notify(message || (favorite ? "" : "Guardado en tu biblioteca privada."));
+    } catch {
+      notify("No se pudo conectar. Inténtalo de nuevo.");
+    } finally {
+      setBusy(false);
+    }
+  }
   function update(id) {
     const next = marks.includes(id)
       ? marks.filter((x) => x !== id)
@@ -154,6 +213,8 @@ export default function Collection({ links, admin }) {
     }
   }
   function open(item) {
+    publish(false);
+    notify("");
     start(item);
     warn("");
     confirmRemove(false);
@@ -163,6 +224,7 @@ export default function Collection({ links, admin }) {
   function reset() {
     search("");
     filter("");
+    choose("");
     toggle(false);
   }
   function submit(e) {
@@ -185,6 +247,7 @@ export default function Collection({ links, admin }) {
       );
     }
     if (
+      !publishing &&
       items.some((i) => i.id !== draft.id && new URL(i.url).href === url.href)
     )
       return warn("Este enlace ya está en la colección.");
@@ -195,14 +258,23 @@ export default function Collection({ links, admin }) {
       description: draft.description.trim(),
       description_en: draft.description_en.trim(),
     };
+    if (publishing) {
+      const { title, url, category, description, description_en } = resource;
+      return save(
+        "insert",
+        { title, url, category, description, description_en },
+        false,
+      );
+    }
     save(draft.id ? "update" : "insert", resource);
   }
-  async function save(mode, fields) {
+  async function save(mode, fields, privateSave = library) {
     setBusy(true);
     try {
-      const message = await mutate(mode, draft.id, fields);
+      const message = await mutate(mode, draft.id, fields, privateSave);
       if (message) return warn(message);
-      if (mode === "insert") {
+      if (publishing) notify("Publicado en portada.");
+      else if (mode === "insert") {
         reset();
         sort("Más recientes");
       }
@@ -216,11 +288,15 @@ export default function Collection({ links, admin }) {
   const results = items.filter(
     (i) =>
       (!favorites || i.favorite) &&
+      (!folder || folder === i.folder) &&
       (!category || category === i.category) &&
       normalize(
         [
           i.title,
           i.url,
+          i.tags,
+          i.note,
+          i.folder,
           i.description,
           i.description_en,
           i.category,
@@ -236,6 +312,16 @@ export default function Collection({ links, admin }) {
   return (
     <>
       <Header>
+        {signedIn && (
+          <a
+            className="library-nav"
+            href={library ? "/" : "/library"}
+            aria-label={t(library ? "Portada" : "Mi biblioteca")}
+          >
+            {library ? <Home /> : <Library />}
+            <span>{t(library ? "Portada" : "Mi biblioteca")}</span>
+          </a>
+        )}
         <button
           className="favorites"
           aria-pressed={favorites}
@@ -248,25 +334,30 @@ export default function Collection({ links, admin }) {
           <Bookmark fill={favorites ? "currentColor" : "none"} />
           <span>{t("Favoritos")}</span>
         </button>
-        {admin ? (
+        {signedIn ? (
           <>
             <button
               className="signout"
               aria-label={t("Cerrar sesión")}
               title={t("Cerrar sesión")}
-              onClick={() => logout()}
+              onClick={async () => {
+                await logout();
+                location.replace("/");
+              }}
             >
               <LogOut />
             </button>
-            <button
-              className="primary"
-              aria-label={t("Añadir enlace")}
-              disabled={busy}
-              onClick={() => open(empty)}
-            >
-              <Plus />
-              {t("Añadir enlace")}
-            </button>
+            {editable && (
+              <button
+                className="primary"
+                aria-label={t("Añadir enlace")}
+                disabled={busy}
+                onClick={() => open(empty)}
+              >
+                <Plus />
+                {t("Añadir enlace")}
+              </button>
+            )}
           </>
         ) : (
           <a className="primary" href="/login">
@@ -276,19 +367,44 @@ export default function Collection({ links, admin }) {
         )}
       </Header>
       <main>
-        <section className="intro">
+        <section className={library ? "intro private-intro" : "intro"}>
           <div>
             <h1>
-              allinone<span>.</span>
+              {library ? t("Biblioteca") : "allinone"}
+              <span>.</span>
             </h1>
             <p>
               {t(
-                "Webs, repositorios y herramientas que voy descubriendo y quiero tener a mano.",
+                library
+                  ? "Solo tú puedes ver estos enlaces y tus notas."
+                  : "Webs, repositorios y herramientas que voy descubriendo y quiero tener a mano.",
               )}
             </p>
           </div>
           <Folder />
         </section>
+        {library && (
+          <div className="library-tools">
+            <label>
+              <LockKeyhole />
+              {t("Colección")}
+              <select value={folder} onChange={(e) => choose(e.target.value)}>
+                <option value="">{t("Todas las colecciones")}</option>
+                {folders.map((f) => (
+                  <option key={f}>{f}</option>
+                ))}
+              </select>
+            </label>
+            <a download href="/allinone-chrome.zip">
+              {t("Descargar extensión de Chrome")}
+            </a>
+          </div>
+        )}
+        {notice && (
+          <p className="library-notice" role="status">
+            {t(notice)}
+          </p>
+        )}
         <div className="toolbar">
           <label className="search">
             <Search />
@@ -393,7 +509,7 @@ export default function Collection({ links, admin }) {
                   className="save"
                   aria-label={t("Favorito") + " · " + t(title)}
                   aria-pressed={!!favorite}
-                  onClick={() => update(id)}
+                  onClick={() => (library ? quick("update", item) : update(id))}
                 >
                   <Bookmark fill={favorite ? "currentColor" : "none"} />
                 </button>
@@ -411,6 +527,11 @@ export default function Collection({ links, admin }) {
                       description_en ||
                       host(url)}
                   </p>
+                  {library && (item.folder || item.tags) && (
+                    <small className="library-label">
+                      {[item.folder, item.tags].filter(Boolean).join(" · ")}
+                    </small>
+                  )}
                   <div className="meta">
                     <button
                       className={"tag c" + categories.indexOf(c)}
@@ -419,7 +540,20 @@ export default function Collection({ links, admin }) {
                       <Icon />
                       {t(c)}
                     </button>
-                    {admin && (
+                    {signedIn && !library && (
+                      <button
+                        className="to-library"
+                        disabled={busy}
+                        title={t("Guardar en mi biblioteca")}
+                        aria-label={
+                          t("Guardar en mi biblioteca") + " · " + title
+                        }
+                        onClick={() => quick("insert", item)}
+                      >
+                        <BookmarkPlus />
+                      </button>
+                    )}
+                    {editable && (
                       <button
                         disabled={busy}
                         aria-label={t("Editar") + " " + t(title)}
@@ -437,7 +571,7 @@ export default function Collection({ links, admin }) {
         {!links && (
           <p role="alert">
             {t("No se ha podido cargar la colección.")}{" "}
-            <a href="/">{t("Volver a intentar")}</a>
+            <a href={library ? "/library" : "/"}>{t("Volver a intentar")}</a>
           </p>
         )}
         {links && !results.length && (
@@ -448,15 +582,21 @@ export default function Collection({ links, admin }) {
                 favorites && !items.some((i) => i.favorite)
                   ? "Marca un enlace para verlo en favoritos"
                   : !items.length
-                    ? "Aún no hay enlaces publicados"
+                    ? library
+                      ? "Tu biblioteca está vacía"
+                      : "Aún no hay enlaces publicados"
                     : "No hay enlaces que coincidan",
               )}
             </h2>
-            <button onClick={reset}>{t("Ver todos los enlaces")}</button>
+            {library && !items.length ? (
+              <button onClick={() => open(empty)}>{t("Añadir enlace")}</button>
+            ) : (
+              <button onClick={reset}>{t("Ver todos los enlaces")}</button>
+            )}
           </div>
         )}
       </main>
-      {admin && (
+      {editable && (
         <dialog
           ref={dialog}
           onClose={() => start(empty)}
@@ -468,7 +608,13 @@ export default function Collection({ links, admin }) {
           <form onSubmit={submit}>
             <div className="row">
               <h2 id="modal">
-                {t(draft.id ? "Editar enlace" : "Añadir enlace")}
+                {t(
+                  publishing
+                    ? "Publicar en portada"
+                    : draft.id
+                      ? "Editar enlace"
+                      : "Añadir enlace",
+                )}
               </h2>
               <button
                 type="button"
@@ -478,6 +624,15 @@ export default function Collection({ links, admin }) {
                 <X />
               </button>
             </div>
+            <p className="audience">
+              {t(
+                library && !publishing
+                  ? "Privado · Solo tú"
+                  : publishing
+                    ? "Se publicarán estos campos. Tus notas, etiquetas y colección seguirán siendo privadas."
+                    : "Portada · Visible para todo el mundo",
+              )}
+            </p>
             {preview && (
               <div className="preview">
                 <LinkCover url={preview} category={draft.category} />
@@ -541,9 +696,70 @@ export default function Collection({ links, admin }) {
                 );
               },
             )}
+            {library && !publishing && (
+              <>
+                <label>
+                  {t("Colección")}
+                  <input
+                    list="folders"
+                    maxLength={60}
+                    value={draft.folder || ""}
+                    placeholder={t("Elige o crea una colección")}
+                    onChange={(e) => change("folder", e.target.value)}
+                  />
+                </label>
+                <datalist id="folders">
+                  {folders.map((f) => (
+                    <option key={f} value={f} />
+                  ))}
+                </datalist>
+                <label>
+                  {t("Etiquetas")}
+                  <input
+                    maxLength={180}
+                    value={draft.tags || ""}
+                    placeholder={t("Separadas por comas")}
+                    onChange={(e) => change("tags", e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("Nota privada")}
+                  <textarea
+                    rows={3}
+                    maxLength={2000}
+                    value={draft.note || ""}
+                    onChange={(e) => change("note", e.target.value)}
+                  />
+                </label>
+                {admin && draft.id && !dirty && !removing && (
+                  <button
+                    type="button"
+                    className="publish-review"
+                    onClick={() => {
+                      warn("");
+                      publish(true);
+                      dialog.current.scrollTop = 0;
+                    }}
+                  >
+                    {t("Revisar para publicar en portada")}
+                  </button>
+                )}
+              </>
+            )}
             {error && <p role="alert">{t(error)}</p>}
             <div className="row">
-              {draft.id && (
+              {publishing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    warn("");
+                    publish(false);
+                  }}
+                >
+                  {t("Volver")}
+                </button>
+              )}
+              {draft.id && !publishing && (
                 <>
                   <button
                     type="button"
@@ -578,7 +794,13 @@ export default function Collection({ links, admin }) {
                 </>
               )}
               <button className="primary" disabled={busy || loading}>
-                {t(draft.id ? "Guardar cambios" : "Guardar enlace")}
+                {t(
+                  publishing || (!library && !draft.id)
+                    ? "Publicar en portada"
+                    : draft.id
+                      ? "Guardar cambios"
+                      : "Guardar enlace",
+                )}
               </button>
             </div>
           </form>

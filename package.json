@@ -5,7 +5,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node tests/access.mjs && node --test tests/github.mjs tests/metadata.mjs"
+    "test": "node tests/access.mjs && node --test tests/github.mjs tests/metadata.mjs tests/library.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
