@@ -7,7 +7,8 @@ export default function Activation() {
     const params = new URLSearchParams(location.hash.slice(1));
     if (params.has("access_token") || params.has("error")) {
       const path =
-        params.get("type") === "recovery" || params.has("error")
+        params.get("type") === "recovery" ||
+        (params.has("error") && params.get("type") !== "signup")
           ? "/reset-password"
           : "/signup";
       location.replace(path + location.hash);

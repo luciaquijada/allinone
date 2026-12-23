@@ -31,7 +31,18 @@ fs.writeFileSync(
       '[{title:"Example",url:"https://example.com/blog/post?utm_source=chrome"}]',
     ),
 );
-let row, published;
+let row,
+  published,
+  member,
+  subscribed = false,
+  registered = false;
+const author = {
+  user_id: "20000000-0000-4000-8000-000000000004",
+  handle: "quijadadev",
+  display_name: "quijada dev",
+  bio: "",
+};
+const memberId = "10000000-0000-4000-8000-000000000002";
 const id = "10000000-0000-4000-8000-000000000003";
 const server = createServer(async (req, res) => {
   let body = "";
@@ -41,7 +52,65 @@ const server = createServer(async (req, res) => {
   const owner = req.headers.authorization === "Bearer test-owner";
   const send = (obj) => res.end(JSON.stringify(obj));
   if (url.pathname === "/auth/v1/user")
-    return send({ id: "test", email_confirmed_at: "2026-01-01" });
+    return send({
+      id: owner ? author.user_id : memberId,
+      email_confirmed_at: "2026-01-01",
+    });
+  if (url.pathname === "/auth/v1/signup") {
+    registered = JSON.parse(body).email === "reader@example.com";
+    return send({ id: memberId });
+  }
+  if (url.pathname.endsWith("/allinone_profiles")) {
+    if (req.method === "POST" || req.method === "PATCH") {
+      member = { ...JSON.parse(body), user_id: memberId };
+      return send({ handle: member.handle });
+    }
+    const people = [author, member]
+      .filter(Boolean)
+      .filter((p) =>
+        ["user_id", "handle"].every(
+          (k) =>
+            !url.searchParams.has(k) ||
+            url.searchParams.get(k) === "eq." + p[k],
+        ),
+      );
+    return send(people);
+  }
+  if (url.pathname.endsWith("/allinone_follows")) {
+    if (req.method !== "GET") subscribed = req.method === "POST";
+    return send(subscribed ? [{ followed: author.user_id }] : []);
+  }
+  if (url.pathname.endsWith("/allinone_posts")) {
+    if (url.searchParams.get("author") === "eq." + memberId && row?.is_public) {
+      const { id, title, url, category, description, description_en } = row;
+      return send([
+        {
+          id,
+          title,
+          url,
+          category,
+          description,
+          description_en,
+          author: memberId,
+          allinone_profiles: { handle: member.handle },
+        },
+      ]);
+    }
+    if (subscribed)
+      return send([
+        {
+          id,
+          title: "Following test",
+          url: "https://example.com/",
+          category: "Webs",
+          description: "",
+          description_en: "",
+          author: author.user_id,
+          allinone_profiles: { handle: author.handle },
+        },
+      ]);
+    return send([]);
+  }
   if (url.pathname.endsWith("/allinone_owner"))
     return send(owner ? [{ user_id: "test" }] : []);
   if (url.pathname.endsWith("/allinone_links")) {
@@ -128,7 +197,47 @@ async function run() {
       ]);
     await page.goto(origin + "/library");
     assert.match(page.url(), /login/);
+    await page.goto(origin + "/signup");
+    await page.fill("input[name=email]", "reader@example.com");
+    await page.fill("#password", "a-test-password-here");
+    await page.fill("#repeat", "a-test-password-here");
+    await page.getByRole("button", { name: "Crear cuenta" }).click();
+    await page.getByText("Revisa tu correo", { exact: true }).waitFor();
+    assert(registered);
+    await page.goto(origin + "/#type=signup&access_token=test-signup");
+    await page.getByText("Cuenta activada").waitFor();
     await cookie("test-member");
+    await page.goto(origin + "/profile");
+    await page.fill("input[name=display_name]", "Test reader");
+    await page.fill("input[name=handle]", "Reader");
+    await page.fill("textarea[name=bio]", "Testing");
+    await page.getByRole("button", { name: "Crear perfil público" }).click();
+    await page.waitForURL(origin + "/u/reader");
+    await page.goto(origin + "/community");
+    await page.getByRole("button", { name: "Seguir", exact: true }).click();
+    await page.getByRole("button", { name: "Dejar de seguir" }).waitFor();
+    assert(subscribed);
+    await page.goto(origin + "/following");
+    await page.getByText("Following test").waitFor();
+    await page.goto(origin + "/u/quijadadev");
+    await page.getByRole("button", { name: "Dejar de seguir" }).click();
+    await page.getByRole("button", { name: "Seguir", exact: true }).waitFor();
+    assert(!subscribed);
+    for (const url of [
+      "/community",
+      "/u/reader",
+      "/profile",
+      "/following",
+      "/signup",
+    ]) {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.goto(origin + url);
+      assert.equal(await page.evaluate(() => document.body.scrollWidth), 360);
+      await page.screenshot({
+        path: "/tmp/allinone" + url.replaceAll("/", "-") + ".png",
+      });
+    }
+    console.log("OK · signup, profile, follow, feed, unfollow, mobile");
     await page.goto(ext + "/popup.html");
     await page.waitForFunction(
       () =>
@@ -159,6 +268,26 @@ async function run() {
     await page.getByText("Guardar cambios", { exact: true }).click();
     await page.waitForSelector("dialog", { state: "hidden" });
     assert.equal(row.note, "privada");
+    assert.equal(row.is_public, false);
+    await page.getByRole("button", { name: /Editar / }).click();
+    await page.getByRole("checkbox").check();
+    await page.getByText("Guardar cambios", { exact: true }).click();
+    await page.waitForSelector("dialog", { state: "hidden" });
+    assert.equal(row.is_public, true);
+    await browser.clearCookies();
+    await page.goto(origin + "/u/reader");
+    await page.locator("article").waitFor();
+    assert(!(await page.content()).includes(">privada<"));
+    await cookie("test-member");
+    await page.goto(origin + "/library");
+    await page.getByRole("button", { name: /Editar / }).click();
+    await page.getByRole("checkbox").uncheck();
+    await page.getByText("Guardar cambios", { exact: true }).click();
+    await page.waitForSelector("dialog", { state: "hidden" });
+    assert.equal(row.is_public, false);
+    await page.goto(origin + "/u/reader");
+    assert.equal(await page.locator("article").count(), 0);
+    console.log("OK · private, public and private again");
     await page.goto(origin + "/");
     assert.equal(await page.getByText("Añadir enlace").count(), 0);
     await cookie("test-owner");

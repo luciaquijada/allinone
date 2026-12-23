@@ -42,7 +42,9 @@ export async function collection(privateDB) {
       .from(privateDB ? "allinone_saves" : "allinone_links")
       .select(
         "id,url,title,description,description_en,category" +
-          (privateDB ? ",note,folder,tags,favorite,pending,created_at" : ""),
+          (privateDB
+            ? ",note,folder,tags,favorite,pending,created_at,is_public"
+            : ""),
       )
       .order("created_at", { ascending: false })
       .order("id")
@@ -56,12 +58,15 @@ export async function collection(privateDB) {
 
 // Validate the session with Auth. Table access still uses this user's JWT and RLS.
 export async function accountClient(token) {
+  return (await accountSession(token))?.db ?? null;
+}
+export async function accountSession(token) {
   token ??= (await cookies()).get(sessionName)?.value;
   if (!token) return null;
   const auth = client();
   if (!auth) return null;
   const { data, error } = await auth.auth.getUser(token);
   return !error && data.user?.email_confirmed_at && !data.user.is_anonymous
-    ? client(token)
+    ? { db: client(token), id: data.user.id }
     : null;
 }

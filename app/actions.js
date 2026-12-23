@@ -112,11 +112,14 @@ export async function mutate(mode, id, fields, library = false) {
         row[key] = value.trim();
       }
       row.pending = false;
+      row.is_public = fields.is_public === true;
     }
     request =
       mode === "insert" ? table.insert(row) : table.update(row).eq("id", id);
   }
   const { error } = await request.select("id").single();
+  if (error?.code === "23503" && library)
+    return "Crea tu perfil antes de publicar.";
   if (error)
     return error.code === "23505"
       ? "Este enlace ya está en la colección."
@@ -172,4 +175,23 @@ export async function requestReset(email) {
   });
   // Do not distinguish registered from unregistered email addresses.
   return !error || error.code === "user_not_found";
+}
+
+export async function register(form) {
+  const email = form.get("email"),
+    password = form.get("password");
+  const db = client();
+  if (
+    !db ||
+    typeof email !== "string" ||
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+    typeof password !== "string" ||
+    password.length < 14 ||
+    Buffer.byteLength(password, "utf8") > 72 ||
+    password !== form.get("repeat")
+  )
+    return false;
+  const { error } = await db.auth.signUp({ email: email.trim(), password });
+  return !error || error.code === "user_already_exists";
 }
