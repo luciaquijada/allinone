@@ -5,5 +5,3 @@ node_modules/
 !.env.example
 .models/
 .vercel/
-
-supabase/.temp/

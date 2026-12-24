@@ -11,14 +11,6 @@ const mock = http.createServer(async (req, res) => {
   for await (const data of req) body += data;
   const url = new URL(req.url, api);
   res.setHeader("content-type", "application/json");
-  if (
-    url.pathname === "/auth/v1/user" &&
-    req.method === "GET" &&
-    req.headers.authorization === "Bearer test-owner"
-  )
-    return res.end(
-      JSON.stringify({ id: "test", email_confirmed_at: "2026-01-01" }),
-    );
   if (url.pathname === "/auth/v1/recover") {
     received = {
       email: JSON.parse(body).email,

@@ -1,10 +1,7 @@
 "use client";
-import { SocialIntro, SocialNav } from "./Social";
-import { useRouter } from "next/navigation";
 import { useLanguage } from "./Language";
 import { useEffect, useRef, useState } from "react";
 import {
-  BookmarkPlus,
   PanelsTopLeft,
   Compass,
   Orbit,
@@ -96,61 +93,21 @@ function LinkCover({ url, category }) {
   );
 }
 
-export default function Collection({
-  links,
-  admin,
-  library = false,
-  signedIn = false,
-  social = null,
-  profile = null,
-}) {
+export default function Collection({ links, admin }) {
   const { t, lang } = useLanguage();
-  const router = useRouter();
-  useEffect(() => {
-    if (!library) return;
-    const refresh = () => {
-      if (document.visibilityState === "visible" && !dialog.current?.open)
-        router.refresh();
-    };
-    window.addEventListener("focus", refresh);
-    const interval = links?.some((i) => i.pending)
-      ? setInterval(() => {
-          if (
-            links.some(
-              (i) =>
-                i.pending && Date.now() - Date.parse(i.created_at) < 100000,
-            )
-          )
-            refresh();
-        }, 5000)
-      : null;
-    return () => {
-      window.removeEventListener("focus", refresh);
-      clearInterval(interval);
-    };
-  }, [library, links, router]);
-  const editable = library || admin;
-  const [notice, notify] = useState("");
-  const [visibility, showVisibility] = useState("");
-  const [folder, choose] = useState("");
-  const [publishing, publish] = useState(false);
-  const folders = [
-    ...new Set((links || []).map((i) => i.folder).filter(Boolean)),
-  ].sort();
   const [marks, setMarks] = useState([]);
   const [busy, setBusy] = useState(false);
 
   const items = (links ?? []).map((item) => ({
     ...item,
-    favorite: library ? item.favorite : marks.includes(item.id),
+    favorite: marks.includes(item.id),
   }));
   const [query, search] = useState("");
   const [category, filter] = useState("");
   const [favorites, toggle] = useState(false);
   const [list, view] = useState(false);
   const [order, sort] = useState("Más recientes");
-  const { draft, start, change, loading, status, preview, dirty } =
-    useLinkForm(library);
+  const { draft, start, change, loading, status, preview } = useLinkForm();
   const [error, warn] = useState("");
   const [removing, confirmRemove] = useState(false);
   const [copied, copy] = useState(false);
@@ -176,32 +133,14 @@ export default function Collection({
         input.current.focus();
       }
     }
-    if (!library) read();
+    read();
     window.addEventListener("keydown", shortcut);
-    if (!library) window.addEventListener("storage", read);
+    window.addEventListener("storage", read);
     return () => {
       window.removeEventListener("keydown", shortcut);
       window.removeEventListener("storage", read);
     };
   }, []);
-  async function quick(mode, item) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const favorite = mode === "update";
-      const message = await mutate(
-        mode,
-        favorite ? item.id : null,
-        favorite ? { favorite: !item.favorite } : item,
-        true,
-      );
-      notify(message || (favorite ? "" : "Guardado en tu biblioteca privada."));
-    } catch {
-      notify("No se pudo conectar. Inténtalo de nuevo.");
-    } finally {
-      setBusy(false);
-    }
-  }
   function update(id) {
     const next = marks.includes(id)
       ? marks.filter((x) => x !== id)
@@ -215,8 +154,6 @@ export default function Collection({
     }
   }
   function open(item) {
-    publish(false);
-    notify("");
     start(item);
     warn("");
     confirmRemove(false);
@@ -226,8 +163,6 @@ export default function Collection({
   function reset() {
     search("");
     filter("");
-    showVisibility("");
-    choose("");
     toggle(false);
   }
   function submit(e) {
@@ -250,7 +185,6 @@ export default function Collection({
       );
     }
     if (
-      !publishing &&
       items.some((i) => i.id !== draft.id && new URL(i.url).href === url.href)
     )
       return warn("Este enlace ya está en la colección.");
@@ -261,23 +195,14 @@ export default function Collection({
       description: draft.description.trim(),
       description_en: draft.description_en.trim(),
     };
-    if (publishing) {
-      const { title, url, category, description, description_en } = resource;
-      return save(
-        "insert",
-        { title, url, category, description, description_en },
-        false,
-      );
-    }
     save(draft.id ? "update" : "insert", resource);
   }
-  async function save(mode, fields, privateSave = library) {
+  async function save(mode, fields) {
     setBusy(true);
     try {
-      const message = await mutate(mode, draft.id, fields, privateSave);
+      const message = await mutate(mode, draft.id, fields);
       if (message) return warn(message);
-      if (publishing) notify("Publicado en portada.");
-      else if (mode === "insert") {
+      if (mode === "insert") {
         reset();
         sort("Más recientes");
       }
@@ -291,16 +216,11 @@ export default function Collection({
   const results = items.filter(
     (i) =>
       (!favorites || i.favorite) &&
-      (!visibility || (visibility === "public") === !!i.is_public) &&
-      (!folder || folder === i.folder) &&
       (!category || category === i.category) &&
       normalize(
         [
           i.title,
           i.url,
-          i.tags,
-          i.note,
-          i.folder,
           i.description,
           i.description_en,
           i.category,
@@ -328,30 +248,25 @@ export default function Collection({
           <Bookmark fill={favorites ? "currentColor" : "none"} />
           <span>{t("Favoritos")}</span>
         </button>
-        {signedIn ? (
+        {admin ? (
           <>
             <button
               className="signout"
               aria-label={t("Cerrar sesión")}
               title={t("Cerrar sesión")}
-              onClick={async () => {
-                await logout();
-                location.replace("/");
-              }}
+              onClick={() => logout()}
             >
               <LogOut />
             </button>
-            {editable && (
-              <button
-                className="primary"
-                aria-label={t("Añadir enlace")}
-                disabled={busy}
-                onClick={() => open(empty)}
-              >
-                <Plus />
-                {t("Añadir enlace")}
-              </button>
-            )}
+            <button
+              className="primary"
+              aria-label={t("Añadir enlace")}
+              disabled={busy}
+              onClick={() => open(empty)}
+            >
+              <Plus />
+              {t("Añadir enlace")}
+            </button>
           </>
         ) : (
           <a className="primary" href="/login">
@@ -361,60 +276,19 @@ export default function Collection({
         )}
       </Header>
       <main>
-        <SocialNav signedIn={signedIn} />
-        {social ? (
-          <SocialIntro social={social} signedIn={signedIn} />
-        ) : (
-          <section className={library ? "intro private-intro" : "intro"}>
-            <div>
-              <h1>
-                {library ? t("Biblioteca") : "allinone"}
-                <span>.</span>
-              </h1>
-              <p>
-                {t(
-                  library
-                    ? "Tus enlaces son privados hasta que los compartes en tu perfil."
-                    : "Webs, repositorios y herramientas que voy descubriendo y quiero tener a mano.",
-                )}
-              </p>
-            </div>
-            <Folder />
-          </section>
-        )}
-        {library && (
-          <div className="library-tools">
-            <label>
-              <LockKeyhole />
-              {t("Colección")}
-              <select value={folder} onChange={(e) => choose(e.target.value)}>
-                <option value="">{t("Todas las colecciones")}</option>
-                {folders.map((f) => (
-                  <option key={f}>{f}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t("Visibilidad")}
-              <select
-                value={visibility}
-                onChange={(e) => showVisibility(e.target.value)}
-              >
-                <option value="">{t("Todos")}</option>
-                <option value="private">{t("Privado")}</option>
-                <option value="public">{t("Público")}</option>
-              </select>
-            </label>
-            <a download href="/allinone-chrome.zip">
-              {t("Descargar extensión de Chrome")}
-            </a>
+        <section className="intro">
+          <div>
+            <h1>
+              allinone<span>.</span>
+            </h1>
+            <p>
+              {t(
+                "Webs, repositorios y herramientas que voy descubriendo y quiero tener a mano.",
+              )}
+            </p>
           </div>
-        )}
-        {notice && (
-          <p className="library-notice" role="status">
-            {t(notice)}
-          </p>
-        )}
+          <Folder />
+        </section>
         <div className="toolbar">
           <label className="search">
             <Search />
@@ -519,22 +393,11 @@ export default function Collection({
                   className="save"
                   aria-label={t("Favorito") + " · " + t(title)}
                   aria-pressed={!!favorite}
-                  onClick={() => (library ? quick("update", item) : update(id))}
+                  onClick={() => update(id)}
                 >
                   <Bookmark fill={favorite ? "currentColor" : "none"} />
                 </button>
                 <div className="content">
-                  {social?.following && (
-                    <a className="author" href={"/u/" + item.handle}>
-                      @{item.handle}
-                    </a>
-                  )}
-                  {library && (
-                    <span className="visibility">
-                      {item.is_public ? <Globe /> : <LockKeyhole />}
-                      {t(item.is_public ? "Público" : "Privado")}
-                    </span>
-                  )}
                   <h2>
                     <a href={url} target="_blank" rel="noopener noreferrer">
                       {t(title)}
@@ -548,11 +411,6 @@ export default function Collection({
                       description_en ||
                       host(url)}
                   </p>
-                  {library && (item.folder || item.tags) && (
-                    <small className="library-label">
-                      {[item.folder, item.tags].filter(Boolean).join(" · ")}
-                    </small>
-                  )}
                   <div className="meta">
                     <button
                       className={"tag c" + categories.indexOf(c)}
@@ -561,20 +419,7 @@ export default function Collection({
                       <Icon />
                       {t(c)}
                     </button>
-                    {signedIn && !library && (
-                      <button
-                        className="to-library"
-                        disabled={busy}
-                        title={t("Guardar en mi biblioteca")}
-                        aria-label={
-                          t("Guardar en mi biblioteca") + " · " + title
-                        }
-                        onClick={() => quick("insert", item)}
-                      >
-                        <BookmarkPlus />
-                      </button>
-                    )}
-                    {editable && (
+                    {admin && (
                       <button
                         disabled={busy}
                         aria-label={t("Editar") + " " + t(title)}
@@ -592,9 +437,7 @@ export default function Collection({
         {!links && (
           <p role="alert">
             {t("No se ha podido cargar la colección.")}{" "}
-            <a href={social ? "" : library ? "/library" : "/"}>
-              {t("Volver a intentar")}
-            </a>
+            <a href="/">{t("Volver a intentar")}</a>
           </p>
         )}
         {links && !results.length && (
@@ -605,27 +448,15 @@ export default function Collection({
                 favorites && !items.some((i) => i.favorite)
                   ? "Marca un enlace para verlo en favoritos"
                   : !items.length
-                    ? social?.following
-                      ? "Aún no hay enlaces de personas que sigues"
-                      : library
-                        ? "Tu biblioteca está vacía"
-                        : "Aún no hay enlaces publicados"
+                    ? "Aún no hay enlaces publicados"
                     : "No hay enlaces que coincidan",
               )}
             </h2>
-            {social && !items.length ? (
-              <a className="social-button" href="/community">
-                {t("Descubrir personas")}
-              </a>
-            ) : library && !items.length ? (
-              <button onClick={() => open(empty)}>{t("Añadir enlace")}</button>
-            ) : (
-              <button onClick={reset}>{t("Ver todos los enlaces")}</button>
-            )}
+            <button onClick={reset}>{t("Ver todos los enlaces")}</button>
           </div>
         )}
       </main>
-      {editable && (
+      {admin && (
         <dialog
           ref={dialog}
           onClose={() => start(empty)}
@@ -637,13 +468,7 @@ export default function Collection({
           <form onSubmit={submit}>
             <div className="row">
               <h2 id="modal">
-                {t(
-                  publishing
-                    ? "Publicar en portada"
-                    : draft.id
-                      ? "Editar enlace"
-                      : "Añadir enlace",
-                )}
+                {t(draft.id ? "Editar enlace" : "Añadir enlace")}
               </h2>
               <button
                 type="button"
@@ -653,17 +478,6 @@ export default function Collection({
                 <X />
               </button>
             </div>
-            <p className="audience">
-              {t(
-                library && !publishing
-                  ? draft.is_public
-                    ? "Público · Visible en tu perfil"
-                    : "Privado · Solo tú"
-                  : publishing
-                    ? "Se publicarán estos campos. Tus notas, etiquetas y colección seguirán siendo privadas."
-                    : "Portada · Visible para todo el mundo",
-              )}
-            </p>
             {preview && (
               <div className="preview">
                 <LinkCover url={preview} category={draft.category} />
@@ -727,96 +541,9 @@ export default function Collection({
                 );
               },
             )}
-            {library && !publishing && (
-              <>
-                <label>
-                  {t("Colección")}
-                  <input
-                    list="folders"
-                    maxLength={60}
-                    value={draft.folder || ""}
-                    placeholder={t("Elige o crea una colección")}
-                    onChange={(e) => change("folder", e.target.value)}
-                  />
-                </label>
-                <datalist id="folders">
-                  {folders.map((f) => (
-                    <option key={f} value={f} />
-                  ))}
-                </datalist>
-                <label>
-                  {t("Etiquetas")}
-                  <input
-                    maxLength={180}
-                    value={draft.tags || ""}
-                    placeholder={t("Separadas por comas")}
-                    onChange={(e) => change("tags", e.target.value)}
-                  />
-                </label>
-                <label>
-                  {t("Nota privada")}
-                  <textarea
-                    rows={3}
-                    maxLength={2000}
-                    value={draft.note || ""}
-                    onChange={(e) => change("note", e.target.value)}
-                  />
-                </label>
-                {profile ? (
-                  <label className="share-field">
-                    <input
-                      type="checkbox"
-                      checked={!!draft.is_public}
-                      onChange={(e) => change("is_public", e.target.checked)}
-                    />
-                    <span>
-                      {t("Mostrar en mi perfil público")}
-                      <small>
-                        {t(
-                          "Solo se comparten el enlace, título, categoría y descripciones. Al desmarcarlo se retira del perfil y de Siguiendo.",
-                        )}
-                      </small>
-                    </span>
-                  </label>
-                ) : (
-                  <a
-                    className="publish-review"
-                    href="/profile"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {t("Crea tu perfil antes de publicar.")}
-                  </a>
-                )}
-                {admin && draft.id && !dirty && !removing && (
-                  <button
-                    type="button"
-                    className="publish-review"
-                    onClick={() => {
-                      warn("");
-                      publish(true);
-                      dialog.current.scrollTop = 0;
-                    }}
-                  >
-                    {t("Revisar para publicar en portada")}
-                  </button>
-                )}
-              </>
-            )}
             {error && <p role="alert">{t(error)}</p>}
             <div className="row">
-              {publishing && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    warn("");
-                    publish(false);
-                  }}
-                >
-                  {t("Volver")}
-                </button>
-              )}
-              {draft.id && !publishing && (
+              {draft.id && (
                 <>
                   <button
                     type="button"
@@ -851,13 +578,7 @@ export default function Collection({
                 </>
               )}
               <button className="primary" disabled={busy || loading}>
-                {t(
-                  publishing || (!library && !draft.id)
-                    ? "Publicar en portada"
-                    : draft.id
-                      ? "Guardar cambios"
-                      : "Guardar enlace",
-                )}
+                {t(draft.id ? "Guardar cambios" : "Guardar enlace")}
               </button>
             </div>
           </form>

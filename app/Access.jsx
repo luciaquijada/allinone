@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Mail, LogIn, ArrowRight, Eye, EyeOff, MailCheck } from "lucide-react";
 import Folder from "./Folder";
 import { Preferences } from "./Header";
-import { register, login, setAccountPassword, requestReset } from "./actions";
+import { login, setOwnerPassword, requestReset } from "./actions";
 
 function Password({ repeat = false, signup = false }) {
   const { t } = useLanguage();
@@ -61,15 +61,6 @@ export default function Access({ signup = false, recovery = false }) {
     const params = new URLSearchParams(location.hash.slice(1));
     if (!params.has("access_token") && !params.has("error")) return;
     history.replaceState(history.state, "", location.pathname);
-    if (
-      signup &&
-      params.get("type") === "signup" &&
-      params.has("access_token") &&
-      !params.has("error")
-    ) {
-      finish(true);
-      return;
-    }
     const validFlow = recovery
       ? params.get("type") === "recovery"
       : ["signup", "invite"].includes(params.get("type"));
@@ -97,29 +88,21 @@ export default function Access({ signup = false, recovery = false }) {
         return;
       }
       if (signingIn) {
-        if (await login(data)) location.replace("/library");
+        if (await login(data)) location.replace("/");
         else
           warn(
             "No se pudo iniciar sesión. Revisa tus datos o inténtalo más tarde.",
           );
         return;
       }
-
+      if (!ready || !token.current) return;
       if (password !== data.get("repeat"))
         return warn("Las contraseñas no coinciden.");
       if (new TextEncoder().encode(password).length > 72)
         return warn(
           "La contraseña supera el límite de 72 bytes. Usa menos caracteres.",
         );
-      if (signup && !ready) {
-        if (await register(data)) {
-          form.reset();
-          setSent(true);
-        } else warn("No se pudo enviar la confirmación. Inténtalo más tarde.");
-        return;
-      }
-      if (!ready || !token.current) return;
-      if (!(await setAccountPassword(token.current, password)))
+      if (!(await setOwnerPassword(token.current, password)))
         return warn(
           "No se pudo guardar la contraseña. Comprueba que el enlace siga vigente.",
         );
@@ -135,12 +118,10 @@ export default function Access({ signup = false, recovery = false }) {
   let title = "Iniciar sesión";
   let description = "Accede para gestionar los enlaces de allinone.";
   if (signup) {
-    title = ready ? "Completa tu registro" : "Crear cuenta";
+    title = "Completa tu registro";
     description = ready
       ? "Crea una contraseña para tu cuenta."
-      : sent
-        ? "Confirma tu correo para iniciar sesión."
-        : "Guarda enlaces en privado y comparte los que elijas.";
+      : "El registro está reservado a la persona que administra la colección.";
   }
   if (recovery) {
     title = ready ? "Nueva contraseña" : "Restablecer contraseña";
@@ -152,9 +133,7 @@ export default function Access({ signup = false, recovery = false }) {
   }
   if (done) {
     title = recovery ? "Contraseña actualizada" : "Cuenta activada";
-    description = signup
-      ? "Ya puedes iniciar sesión y crear tu perfil."
-      : "Ya puedes acceder con tu nueva contraseña.";
+    description = "Ya puedes acceder con tu nueva contraseña.";
   }
   return (
     <>
@@ -180,15 +159,26 @@ export default function Access({ signup = false, recovery = false }) {
                 <strong>{t("Revisa tu correo")}</strong>
                 <p>
                   {t(
-                    signup
-                      ? "Si el registro está disponible, recibirás un enlace de confirmación. Revisa también la carpeta de spam."
-                      : "Si la dirección está registrada, recibirás un enlace para elegir tu nueva contraseña. Revisa también la carpeta de spam.",
+                    "Si la dirección está registrada, recibirás un enlace para elegir tu nueva contraseña. Revisa también la carpeta de spam.",
                   )}
                 </p>
               </div>
             </div>
           )}
-          {!done && !sent && (
+          {signup && !ready && (
+            <div className="invite">
+              <MailCheck />
+              <div>
+                <strong>{t("Revisa tu correo")}</strong>
+                <p>
+                  {t(
+                    "Abre el enlace de invitación para verificar tu dirección y elegir una contraseña.",
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
+          {(!signup || ready) && !done && !sent && (
             <form method="post" onSubmit={submit}>
               {!ready && (
                 <label>
@@ -203,10 +193,8 @@ export default function Access({ signup = false, recovery = false }) {
                   />
                 </label>
               )}
-              {(signingIn || ready || signup) && (
-                <Password signup={ready || signup} />
-              )}
-              {(ready || signup) && <Password signup repeat />}
+              {(signingIn || ready) && <Password signup={ready} />}
+              {ready && <Password signup repeat />}
               {signingIn && (
                 <a className="forgot" href="/reset-password">
                   {t("He olvidado mi contraseña")}
@@ -218,11 +206,9 @@ export default function Access({ signup = false, recovery = false }) {
                     ? "Comprobando…"
                     : ready
                       ? "Guardar contraseña"
-                      : signup
-                        ? "Crear cuenta"
-                        : recovery
-                          ? "Enviar enlace"
-                          : "Iniciar sesión",
+                      : recovery
+                        ? "Enviar enlace"
+                        : "Iniciar sesión",
                 )}
                 <ArrowRight />
               </button>
@@ -254,8 +240,8 @@ export default function Access({ signup = false, recovery = false }) {
               </>
             ) : (
               <>
-                {t("¿No tienes cuenta?")}{" "}
-                <a href="/signup">{t("Crear cuenta")}</a>
+                {t("¿Tienes una invitación?")}{" "}
+                <a href="/signup">{t("Completar registro")}</a>
               </>
             )}
           </div>

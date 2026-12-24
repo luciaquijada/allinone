@@ -1,4 +1,3 @@
-import { privateUrl } from "../extension/links.mjs";
 import { suggestCategory } from "./classify.mjs";
 import { useDescriptions } from "./useDescriptions";
 import { useEffect, useState } from "react";
@@ -45,17 +44,13 @@ export const empty = {
   category: categories[0],
 };
 
-export function useLinkForm(library = false) {
+export function useLinkForm() {
   const [fields, setFields] = useState(empty);
   const [changed, setChanged] = useState({});
   const [metadata, setMetadata] = useState(null);
   const repo = repository(fields.url);
   const address = webAddress(fields.url);
-  const allowed = !library || (address && privateUrl(address.href));
-  const lookup =
-    !fields.id &&
-    allowed &&
-    (repo?.path || (library ? allowed : address?.href));
+  const lookup = !fields.id && (repo?.path || address?.href);
   const fromGithub = !!repo;
   const result = lookup && metadata?.path === lookup ? metadata : null;
   const loading = Boolean(lookup && !result);
@@ -102,8 +97,7 @@ export function useLinkForm(library = false) {
     result,
   );
   const draft = { ...fields, ...pair };
-  let status =
-    library && address && !allowed ? "Enlace privado o no compatible." : "";
+  let status = "";
   if (lookup) {
     if (!changed.title)
       draft.title =
@@ -134,7 +128,6 @@ export function useLinkForm(library = false) {
       status = repo ? "Datos de GitHub cargados." : "Datos de la web cargados.";
   }
   return {
-    dirty: Object.keys(changed).length > 0,
     start,
     change,
     draft,
