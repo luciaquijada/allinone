@@ -14,7 +14,10 @@ import {
   PackageOpen,
   FileCode2,
   Bookmark,
-  LockKeyhole,
+  LogIn,
+  BookmarkCheck,
+  LoaderCircle,
+  Save,
   LogOut,
   Plus,
   Search,
@@ -24,13 +27,13 @@ import {
   CodeXml,
   Wrench,
   Palette,
-  Sparkles,
+  BrainCircuit,
   BookOpen,
   Layers,
   ArrowUpRight,
   ArrowDownWideNarrow,
   ChevronDown,
-  Ellipsis,
+  PencilLine,
   X,
   Link2,
   Trash2,
@@ -58,7 +61,7 @@ const webIcons = {
   free: Layers3,
   javascript: CodeXml,
 };
-const icons = [Globe, CodeXml, Wrench, Palette, Sparkles, BookOpen];
+const icons = [Globe, CodeXml, Wrench, Palette, BrainCircuit, BookOpen];
 import Header from "./Header";
 import { logout, mutate } from "./actions";
 const key = "allinone-favorites";
@@ -239,6 +242,7 @@ export default function Collection({ links, admin }) {
         <button
           className="favorites"
           aria-pressed={favorites}
+          title={t("Favoritos")}
           aria-label={t("Favoritos")}
           onClick={() => {
             reset();
@@ -254,7 +258,10 @@ export default function Collection({ links, admin }) {
               className="signout"
               aria-label={t("Cerrar sesión")}
               title={t("Cerrar sesión")}
-              onClick={() => logout()}
+              onClick={async () => {
+                await logout();
+                location.replace("/");
+              }}
             >
               <LogOut />
             </button>
@@ -269,9 +276,9 @@ export default function Collection({ links, admin }) {
             </button>
           </>
         ) : (
-          <a className="primary" href="/login">
-            <LockKeyhole />
-            {t("Acceder")}
+          <a className="primary" href="/login" aria-label={t("Acceder")}>
+            <LogIn />
+            <span>{t("Acceder")}</span>
           </a>
         )}
       </Header>
@@ -333,6 +340,7 @@ export default function Collection({ links, admin }) {
             {[LayoutGrid, List].map((Icon, n) => (
               <button
                 key={n}
+                title={t(n ? "Vista de lista" : "Vista de cuadrícula")}
                 aria-label={t(n ? "Vista de lista" : "Vista de cuadrícula")}
                 aria-pressed={list === !!n}
                 onClick={() => view(!!n)}
@@ -348,6 +356,7 @@ export default function Collection({ links, admin }) {
             return (
               <button
                 key={c}
+                className={n ? "c" + (n - 1) : ""}
                 aria-pressed={category === c}
                 onClick={() => filter(c)}
               >
@@ -391,11 +400,14 @@ export default function Collection({ links, admin }) {
                 <LinkCover url={url} category={c} />
                 <button
                   className="save"
+                  title={t(
+                    favorite ? "Quitar de favoritos" : "Añadir a favoritos",
+                  )}
                   aria-label={t("Favorito") + " · " + t(title)}
                   aria-pressed={!!favorite}
                   onClick={() => update(id)}
                 >
-                  <Bookmark fill={favorite ? "currentColor" : "none"} />
+                  {favorite ? <BookmarkCheck /> : <Bookmark />}
                 </button>
                 <div className="content">
                   <h2>
@@ -422,10 +434,11 @@ export default function Collection({ links, admin }) {
                     {admin && (
                       <button
                         disabled={busy}
+                        title={t("Editar")}
                         aria-label={t("Editar") + " " + t(title)}
                         onClick={() => open(item)}
                       >
-                        <Ellipsis />
+                        <PencilLine />
                       </button>
                     )}
                   </div>
@@ -562,7 +575,10 @@ export default function Collection({ links, admin }) {
                   {!removing && (
                     <button
                       type="button"
-                      aria-label={t("Copiar enlace")}
+                      title={t(copied ? "Enlace copiado" : "Copiar enlace")}
+                      aria-label={t(
+                        copied ? "Enlace copiado" : "Copiar enlace",
+                      )}
                       onClick={async () => {
                         try {
                           await navigator.clipboard.writeText(draft.url);
@@ -578,6 +594,7 @@ export default function Collection({ links, admin }) {
                 </>
               )}
               <button className="primary" disabled={busy || loading}>
+                {busy || loading ? <LoaderCircle className="spin" /> : <Save />}
                 {t(draft.id ? "Guardar cambios" : "Guardar enlace")}
               </button>
             </div>

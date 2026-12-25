@@ -1,10 +1,31 @@
 "use server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { allowAttempt } from "./authLimits.mjs";
 import { revalidatePath } from "next/cache";
 import { client, ownerClient, sessionName } from "./database";
 import { categories } from "./resources";
 
+const cookieOptions = {
+  path: "/",
+  httpOnly: true,
+  sameSite: "strict",
+  secure: process.env.NODE_ENV === "production",
+};
+
+async function permitted(action) {
+  const h = await headers();
+  const site = h.get("sec-fetch-site");
+  if (site && site !== "same-origin") return false;
+  return allowAttempt(
+    action,
+    process.env.VERCEL === "1"
+      ? h.get("x-vercel-forwarded-for")?.split(",")[0].trim()
+      : null,
+  );
+}
+
 export async function login(form) {
+  if (!(form instanceof FormData) || !(await permitted("login"))) return false;
   const email = form.get("email"),
     password = form.get("password");
   const db = client();
@@ -28,10 +49,7 @@ export async function login(form) {
   }
   const jar = await cookies();
   jar.set(sessionName, data.session.access_token, {
-    path: "/",
-    httpOnly: true,
-    sameSite: "strict",
-    secure: process.env.NODE_ENV === "production",
+    ...cookieOptions,
     maxAge: Math.min(data.session.expires_in, 3600),
   });
   return true;
@@ -39,7 +57,7 @@ export async function login(form) {
 export async function logout() {
   const jar = await cookies();
   const token = jar.get(sessionName)?.value;
-  jar.delete(sessionName);
+  jar.set(sessionName, "", { ...cookieOptions, maxAge: 0 });
   if (token) await client()?.auth.admin.signOut(token, "local");
 }
 export async function mutate(mode, id, fields) {
@@ -107,14 +125,21 @@ export async function mutate(mode, id, fields) {
 export async function setOwnerPassword(token, password) {
   if (
     typeof token !== "string" ||
-    !token ||
+    !/^[A-Za-z0-9._-]+$/.test(token) ||
     token.length > 8192 ||
     typeof password !== "string" ||
-    password.length < 14 ||
+    password.length > 72 ||
+    Array.from(password.trim()).length < 14 ||
     Buffer.byteLength(password, "utf8") > 72
   )
     return false;
-  if (!(await ownerClient(token))) return false;
+  if (!(await permitted("change"))) return false;
+  const db = await ownerClient(token);
+  if (!db) return false;
+  const { data: recent, error } = await db.rpc(
+    "allinone_recent_email_verification",
+  );
+  if (error || recent !== true) return false;
   const response = await fetch(process.env.SUPABASE_URL + "/auth/v1/user", {
     method: "PUT",
     cache: "no-store",
@@ -127,7 +152,8 @@ export async function setOwnerPassword(token, password) {
     body: JSON.stringify({ password }),
   });
   if (response.ok) {
-    (await cookies()).delete(sessionName);
+    (await cookies()).set(sessionName, "", { ...cookieOptions, maxAge: 0 });
+    await client().auth.admin.signOut(token, "global");
   }
   return response.ok;
 }
@@ -143,10 +169,11 @@ export async function requestReset(email) {
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
   )
     return false;
+  if (!(await permitted("reset"))) return true;
   const site = process.env.SITE_URL;
   const { error } = await db.auth.resetPasswordForEmail(email.trim(), {
     redirectTo: site ? new URL("/reset-password", site).href : undefined,
   });
   // Do not distinguish registered from unregistered email addresses.
-  return !error || error.code === "user_not_found";
+  return !error || !error.status || error.status < 500;
 }

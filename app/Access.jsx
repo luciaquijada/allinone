@@ -1,7 +1,20 @@
 "use client";
 import { useLanguage } from "./Language";
 import { useEffect, useRef, useState } from "react";
-import { Mail, LogIn, ArrowRight, Eye, EyeOff, MailCheck } from "lucide-react";
+import {
+  Mail,
+  LogIn,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  MailCheck,
+  KeyRound,
+  LockKeyhole,
+  LoaderCircle,
+  Send,
+  ShieldCheck,
+  Ticket,
+} from "lucide-react";
 import Folder from "./Folder";
 import { Preferences } from "./Header";
 import { login, setOwnerPassword, requestReset } from "./actions";
@@ -22,6 +35,7 @@ function Password({ repeat = false, signup = false }) {
         )}
       </label>
       <div>
+        <LockKeyhole />
         <input
           id={name}
           name={name}
@@ -71,6 +85,7 @@ export default function Access({ signup = false, recovery = false }) {
   }, [recovery, signingIn]);
   async function submit(event) {
     event.preventDefault();
+    if (busy) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const password = data.get("password");
@@ -98,6 +113,8 @@ export default function Access({ signup = false, recovery = false }) {
       if (!ready || !token.current) return;
       if (password !== data.get("repeat"))
         return warn("Las contraseñas no coinciden.");
+      if (Array.from(password.trim()).length < 14)
+        return warn("Mínimo 14 caracteres");
       if (new TextEncoder().encode(password).length > 72)
         return warn(
           "La contraseña supera el límite de 72 bytes. Usa menos caracteres.",
@@ -181,26 +198,30 @@ export default function Access({ signup = false, recovery = false }) {
           {(!signup || ready) && !done && !sent && (
             <form method="post" onSubmit={submit}>
               {!ready && (
-                <label>
+                <label className="email-field">
                   {t("Correo electrónico")}
-                  <input
-                    name="email"
-                    type="email"
-                    autoComplete="username"
-                    required
-                    maxLength={254}
-                    placeholder={t("tu@correo.com")}
-                  />
+                  <span>
+                    <Mail />
+                    <input
+                      name="email"
+                      type="email"
+                      autoComplete="username"
+                      required
+                      maxLength={254}
+                      placeholder={t("tu@correo.com")}
+                    />
+                  </span>
                 </label>
               )}
               {(signingIn || ready) && <Password signup={ready} />}
               {ready && <Password signup repeat />}
               {signingIn && (
                 <a className="forgot" href="/reset-password">
+                  <KeyRound />
                   {t("He olvidado mi contraseña")}
                 </a>
               )}
-              <button className="primary" disabled={busy}>
+              <button className="primary" disabled={busy} aria-busy={busy}>
                 {t(
                   busy
                     ? "Comprobando…"
@@ -210,7 +231,15 @@ export default function Access({ signup = false, recovery = false }) {
                         ? "Enviar enlace"
                         : "Iniciar sesión",
                 )}
-                <ArrowRight />
+                {busy ? (
+                  <LoaderCircle className="spin" />
+                ) : ready ? (
+                  <ShieldCheck />
+                ) : recovery ? (
+                  <Send />
+                ) : (
+                  <ArrowRight />
+                )}
               </button>
             </form>
           )}
@@ -241,7 +270,10 @@ export default function Access({ signup = false, recovery = false }) {
             ) : (
               <>
                 {t("¿Tienes una invitación?")}{" "}
-                <a href="/signup">{t("Completar registro")}</a>
+                <a href="/signup">
+                  <Ticket />
+                  {t("Completar registro")}
+                </a>
               </>
             )}
           </div>

@@ -2,7 +2,10 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 
-export const sessionName = "allinone-session";
+export const sessionName =
+  process.env.NODE_ENV === "production"
+    ? "__Host-allinone-session"
+    : "allinone-session";
 export function client(token) {
   const url = process.env.SUPABASE_URL,
     key = process.env.SUPABASE_PUBLISHABLE_KEY;
